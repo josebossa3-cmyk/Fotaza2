@@ -9,6 +9,14 @@ const Seguidor = sequelize.define(
       primaryKey: true,
       autoIncrement: true,
     },
+    seguidor_id: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+    },
+    seguido_id: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+    },
   },
   {
     tableName: "seguidores",

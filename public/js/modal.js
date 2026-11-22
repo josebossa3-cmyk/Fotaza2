@@ -26,6 +26,7 @@
   const commentInput = document.getElementById("commentInput");
   const sendBtn = document.getElementById("sendBtn");
   const commentsList = document.getElementById("commentsList");
+  const interesaBtn = document.getElementById("interesaBtn");
 
   if (
     !modalEl ||
@@ -263,6 +264,15 @@
         : "#";
       btnVer.style.display = pubId && !pubId.startsWith("demo") ? "" : "none";
     }
+
+    if (interesaBtn) {
+      const currentUserId = document.body.dataset.userId || "";
+      const authorId = card.dataset.authorId || "";
+      const esPropia = currentUserId && authorId && String(currentUserId) === String(authorId);
+      const sePuedeChatear = Boolean(pubId) && !String(pubId).startsWith("demo") && !esPropia;
+      interesaBtn.style.display = sePuedeChatear ? "" : "none";
+      interesaBtn.disabled = false;
+    }
   });
 
   async function toggleLike() {
@@ -450,4 +460,34 @@
     if (e.key === "Enter") sendComment();
   });
   sendBtn.addEventListener("click", sendComment);
+
+  if (interesaBtn) {
+    interesaBtn.addEventListener("click", async () => {
+      if (!currentPubId || String(currentPubId).startsWith("demo")) return;
+      interesaBtn.disabled = true;
+      try {
+        const res = await fetch(`/publicaciones/${currentPubId}/interes`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({}),
+        });
+        if (res.status === 401) {
+          alert("Debes iniciar sesión para usar la mensajería.");
+          window.location.href = "/auth/login";
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || "No se pudo iniciar la conversación.");
+        }
+        window.location.href = `/mensajes/${data.conversacionId}`;
+      } catch (err) {
+        alert(err.message || "No se pudo iniciar la conversación.");
+        interesaBtn.disabled = false;
+      }
+    });
+  }
 })();

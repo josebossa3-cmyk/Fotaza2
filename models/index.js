@@ -10,6 +10,9 @@ const Seguidor = require("./Seguidor");
 const Like = require("./Like");
 const DenunciaPublicacion = require("./DenunciaPublicacion");
 const DenunciaComentario = require("./DenunciaComentario");
+const Interes = require("./Interes");
+const Conversacion = require("./Conversacion");
+const Mensaje = require("./Mensaje");
 
 // Relaciones Usuario - Publicacion
 Usuario.hasMany(Publicacion, { foreignKey: "usuario_id", as: "publicaciones" });
@@ -78,6 +81,23 @@ DenunciaComentario.belongsTo(Comentario, { foreignKey: "comentario_id", as: "com
 Usuario.hasMany(DenunciaComentario, { foreignKey: "usuario_id", as: "denunciasComentariosRealizadas" });
 DenunciaComentario.belongsTo(Usuario, { foreignKey: "usuario_id", as: "denunciante" });
 
+// Interes y conversacion privada asociada a una publicacion
+Interes.belongsTo(Publicacion, { foreignKey: "publicacion_id", as: "publicacion" });
+Publicacion.hasMany(Interes, { foreignKey: "publicacion_id", as: "intereses" });
+Interes.belongsTo(Usuario, { foreignKey: "interesado_id", as: "interesado" });
+Usuario.hasMany(Interes, { foreignKey: "interesado_id", as: "interesesExpresados" });
+
+Conversacion.belongsTo(Publicacion, { foreignKey: "publicacion_id", as: "publicacion" });
+Publicacion.hasMany(Conversacion, { foreignKey: "publicacion_id", as: "conversaciones" });
+Conversacion.belongsTo(Usuario, { foreignKey: "autor_id", as: "autor" });
+Conversacion.belongsTo(Usuario, { foreignKey: "interesado_id", as: "interesado" });
+Usuario.hasMany(Conversacion, { foreignKey: "autor_id", as: "conversacionesRecibidas" });
+Usuario.hasMany(Conversacion, { foreignKey: "interesado_id", as: "conversacionesIniciadas" });
+Conversacion.hasMany(Mensaje, { foreignKey: "conversacion_id", as: "mensajes" });
+Mensaje.belongsTo(Conversacion, { foreignKey: "conversacion_id", as: "conversacion" });
+Mensaje.belongsTo(Usuario, { foreignKey: "remitente_id", as: "remitente" });
+Usuario.hasMany(Mensaje, { foreignKey: "remitente_id", as: "mensajesEnviados" });
+
 module.exports = {
   sequelize,
   Usuario,
@@ -91,4 +111,7 @@ module.exports = {
   Like,
   DenunciaPublicacion,
   DenunciaComentario,
+  Interes,
+  Conversacion,
+  Mensaje,
 };

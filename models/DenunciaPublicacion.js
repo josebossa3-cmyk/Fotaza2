@@ -17,6 +17,11 @@ const DenunciaPublicacion = sequelize.define(
       type: DataTypes.TEXT,
       allowNull: true,
     },
+    resuelta: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
     usuario_id: {
       type: DataTypes.INTEGER,
       allowNull: false,

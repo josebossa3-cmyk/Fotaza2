@@ -48,6 +48,11 @@ const Publicacion = sequelize.define(
       type: DataTypes.STRING(20),
       defaultValue: "activa",
     },
+    bloqueada_edicion: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
     comentarios_abiertos: {
       type: DataTypes.BOOLEAN,
       defaultValue: true,

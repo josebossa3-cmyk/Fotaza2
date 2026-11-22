@@ -12,7 +12,8 @@ block content
         div
           h1.h3.mb-1= usuario.nombre
           p.text-muted.mb-2
-            | #{usuario.seguidores_count || 0} seguidores · #{usuario.siguiendo_count || 0} siguiendo
+            span#profile-followers-count= usuario.seguidores_count || 0
+            |  seguidores | #{usuario.siguiendo_count || 0} siguiendo
           if usuario.bio
             p.mb-2= usuario.bio
           if currentUser && String(currentUser.id) === String(usuario.id)
@@ -58,6 +59,7 @@ block content
             data-id=pub.id
             data-image=pu
             data-author=usuario.nombre
+            data-author-id=usuario.id
             data-initials=inicialesPerfil(usuario.nombre)
             data-title=pub.titulo
             data-category="Publicación"
@@ -88,25 +90,27 @@ block content
         var btn = document.getElementById('followToggle');
         if (!btn) return;
         var userId = btn.getAttribute('data-user-id');
-        btn.addEventListener('click', function () {
-          var siguiendo = btn.getAttribute('data-siguiendo') === '1';
-          var url = '/usuarios/' + userId + (siguiendo ? '/dejar-seguir' : '/seguir');
-          fetch(url, { method: 'POST', headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
-            .then(function (r) { return r.json(); })
-            .then(function (data) {
-              if (!data.success) return;
-              var now = !siguiendo;
-              btn.setAttribute('data-siguiendo', now ? '1' : '0');
-              btn.textContent = now ? 'Dejar de seguir' : 'Seguir';
-              
-              var contadorEl = document.querySelector('.text-muted.mb-2');
-              if (contadorEl) {
-                var texto = contadorEl.textContent;
-                var segActual = parseInt(texto.match(/(\d+)\s+seguidores/)?.[1] || '0');
-                var nuevoSeg = now ? segActual + 1 : Math.max(0, segActual - 1);
-                contadorEl.textContent = texto.replace(/\d+\s+seguidores/, nuevoSeg + ' seguidores');
-              }
-            })
-            .catch(function () {});
+        btn.addEventListener('click', async function () {
+          if (btn.disabled) return;
+          var wasFollowing = btn.getAttribute('data-siguiendo') === '1';
+          var url = '/usuarios/' + userId + (wasFollowing ? '/dejar-seguir' : '/seguir');
+          btn.disabled = true;
+          try {
+            var response = await fetch(url, {
+              method: 'POST',
+              headers: { 'Accept': 'application/json' },
+              credentials: 'same-origin'
+            });
+            var data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.message || 'No se pudo actualizar el seguimiento.');
+            btn.setAttribute('data-siguiendo', data.following ? '1' : '0');
+            btn.textContent = data.following ? 'Dejar de seguir' : 'Seguir';
+            var count = document.getElementById('profile-followers-count');
+            if (count && Number.isInteger(data.followers_count)) count.textContent = data.followers_count;
+          } catch (error) {
+            alert(error.message || 'No se pudo actualizar el seguimiento.');
+          } finally {
+            btn.disabled = false;
+          }
         });
       })();

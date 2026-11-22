@@ -5,6 +5,7 @@ const notificacionController = require("../controllers/notificacionController");
 const seguidosController = require("../controllers/seguidosController");
 const usuarioController = require("../controllers/usuarioController");
 const validadorController = require("../controllers/validadorController");
+const mensajeriaController = require("../controllers/mensajeriaController");
 const { ensureAuthenticated } = require("../middlewares/auth");
 
 // Ruta principal
@@ -26,6 +27,7 @@ router.post("/publicaciones/:id/comentar_api", ensureAuthenticated, publicacionC
 router.post("/publicaciones/:id/like", ensureAuthenticated, publicacionController.like);
 router.post("/publicaciones/:id/cerrar-comentarios", ensureAuthenticated, publicacionController.cerrarComentarios);
 router.post("/publicaciones/:id/valorar", ensureAuthenticated, publicacionController.valorar);
+router.post("/publicaciones/:id/interes", ensureAuthenticated, mensajeriaController.mostrarInteres);
 
 // Denuncias y moderación de contenido
 router.post("/publicaciones/:id/denunciar", ensureAuthenticated, validadorController.postDenunciarPublicacion);
@@ -38,6 +40,11 @@ router.post("/notificaciones/:id/leer", ensureAuthenticated, notificacionControl
 
 // Seguidos
 router.get("/seguidos", ensureAuthenticated, seguidosController.verSeguidos);
+
+// Mensajeria privada entre autor e interesado
+router.get("/mensajes", ensureAuthenticated, mensajeriaController.listarConversaciones);
+router.get("/mensajes/:id", ensureAuthenticated, mensajeriaController.verConversacion);
+router.post("/mensajes/:id", ensureAuthenticated, mensajeriaController.enviarMensaje);
 
 // Buscador
 router.get("/buscar", usuarioController.buscarUsuarios);

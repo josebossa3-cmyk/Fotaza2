@@ -69,7 +69,7 @@ block content
               span.text-muted.small= `${publicacion.valoracion_promedio} (${publicacion.valoracion_cantidad} votos)`
 
             //- Formulario de votación (solo si está logueado y no es el autor y no votó)
-            if user && user.id !== publicacion.autor_id && !yaValoro
+            if user && String(user.id) !== String(publicacion.autor_id) && !yaValoro
               .mt-1
                 p.small.text-muted.mb-1 Tu valoración:
                 .d-flex.gap-1#estrellas-form
@@ -85,7 +85,7 @@ block content
           hr
 
           //- Botón Guardar
-          if user && user.id !== publicacion.autor_id
+          if user && String(user.id) !== String(publicacion.autor_id)
             button.btn.btn-outline-primary.w-100.mb-2(
               type="button"
               id="btn-guardar"
@@ -95,17 +95,22 @@ block content
               | Guardar
 
           //- Botón Me Interesa
-          if user && user.id !== publicacion.autor_id
-            button.btn.btn-primary.w-100.mb-2(
-              type="button"
-              id="btn-me-interesa"
-              data-id=publicacion.id
-            )
-              i.bi.bi-chat-dots.me-2
-              | Me interesa
+          if user && String(user.id) !== String(publicacion.autor_id)
+            if conversacionInteresId
+              a.btn.btn-outline-primary.w-100.mb-2(href=`/mensajes/${conversacionInteresId}`)
+                i.bi.bi-chat-dots.me-2
+                | Abrir conversacion
+            else
+              button.btn.btn-primary.w-100.mb-2(
+                type="button"
+                id="btn-me-interesa"
+                data-id=publicacion.id
+              )
+                i.bi.bi-chat-dots.me-2
+                | Me interesa
 
           //Botón Denunciar Publicación 
-          if user && user.id !== publicacion.autor_id
+          if user && String(user.id) !== String(publicacion.autor_id)
             if yaDenuncioPub
               .badge.bg-secondary.text-white.w-100.py-2.mb-2
                 i.bi.bi-flag-fill.me-1
@@ -120,14 +125,14 @@ block content
                 | Denunciar publicación
 
           //Aviso si la publicación tiene denuncias 
-          if user && user.id === publicacion.autor_id && tieneDenuncias
+          if user && String(user.id) === String(publicacion.autor_id) && tieneDenuncias
             .alert.alert-warning.small.mb-2
               i.bi.bi-shield-exclamation.me-1
               strong Bloqueada para edición: 
-              | Esta publicación tiene denuncias activas en revisión por lo que no puede ser modificada.
+              | Fue denunciada y no puede modificarse, aunque la denuncia ya haya sido resuelta.
 
           //- Cerrar comentarios 
-          if user && user.id === publicacion.autor_id
+          if user && String(user.id) === String(publicacion.autor_id)
             form(method="POST" action=`/publicaciones/${publicacion.id}/cerrar-comentarios`)
               button.btn.btn-outline-secondary.w-100.btn-sm(type="submit")
                 if publicacion.comentarios_abiertos
@@ -161,7 +166,7 @@ block content
             |  para comentar.
 
         // Sección organizada de comentarios denunciados 
-        if user && user.id === publicacion.autor_id && comentariosDenunciadosDetalle && comentariosDenunciadosDetalle.length
+        if user && String(user.id) === String(publicacion.autor_id) && comentariosDenunciadosDetalle && comentariosDenunciadosDetalle.length
           .card.border-warning.shadow-sm.mb-4
             .card-header.bg-warning.bg-opacity-10.d-flex.align-items-center.justify-content-between.py-2
               span.fw-bold.small.text-dark
@@ -227,7 +232,7 @@ block content
                         onclick=`abrirModalDenunciaComentario(${comentario.id})`
                       )
                         i.bi.bi-flag
-                    if user && (user.id === publicacion.autor_id || user.id === comentario.usuario_id)
+                    if user && (String(user.id) === String(publicacion.autor_id) || user.id === comentario.usuario_id)
                       button.btn.btn-link.text-danger.p-0(
                         type="button"
                         title="Eliminar comentario"
@@ -258,7 +263,7 @@ block content
                   option(value="Otro motivo") Otro motivo
               .mb-3
                 label.form-label.fw-semibold(for="descPub") Justificación o descripción *
-                textarea.form-control#descPub(rows="3" required placeholder="Explicá detalladamente por qué denunciás esta imagen...")
+                textarea.form-control#descPub(rows="3" required maxlength="2000" placeholder="Explicá detalladamente por qué denunciás esta imagen...")
               .alert.alert-info.small.mb-0
                 i.bi.bi-info-circle.me-1
                 | Tu denuncia será revisada por el Validador de Contenidos. Si acumula más de 3 denuncias, será evaluada con prioridad.
@@ -378,4 +383,28 @@ block append scripts
         console.error(err);
         alert('Error al eliminar comentario.');
       }
+    }
+
+    const btnInteres = document.getElementById('btn-me-interesa');
+    if (btnInteres) {
+      btnInteres.addEventListener('click', async () => {
+        btnInteres.disabled = true;
+        try {
+          const res = await fetch(`/publicaciones/${btnInteres.dataset.id}/interes`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({})
+          });
+          if (res.status === 401) {
+            window.location.href = '/auth/login';
+            return;
+          }
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo registrar el interes.');
+          window.location.href = `/mensajes/${data.conversacionId}`;
+        } catch (error) {
+          alert(error.message);
+          btnInteres.disabled = false;
+        }
+      });
     }

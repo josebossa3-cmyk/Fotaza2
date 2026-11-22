@@ -1,4 +1,4 @@
-const { Usuario, Publicacion, Notificacion, Seguidor, Guardado } = require("../models");
+const { sequelize, Usuario, Publicacion, Notificacion, Seguidor, Guardado } = require("../models");
 const { Op } = require("sequelize");
 const sharp = require("sharp");
 
@@ -67,8 +67,6 @@ exports.verPerfil = async (req, res) => {
     usuario.siguiendo_count = usuario.siguiendo.length;
 
     // Obtener publicaciones del usuario
-    const currentUserId = req.session.user ? req.session.user.id : -1;
-    
     const publicaciones = await Publicacion.findAll({
       where: { usuario_id: usuario.id },
       order: [["create_timestamp", "DESC"]],
@@ -86,7 +84,7 @@ exports.verPerfil = async (req, res) => {
 
     // Obtener publicaciones guardadas
     let guardados = [];
-    if (req.session.user && req.session.user.id === usuario.id) {
+    if (req.session.user && String(req.session.user.id) === String(usuario.id)) {
       const guardadosModel = await Guardado.findAll({
         where: { usuario_id: req.session.user.id },
         include: [{ model: Publicacion }]
@@ -110,49 +108,60 @@ exports.verPerfil = async (req, res) => {
 };
 
 exports.seguir = async (req, res) => {
+  const seguidorId = req.session.user.id;
+  const seguidoId = Number(req.params.id);
+  if (!Number.isInteger(seguidoId) || seguidoId <= 0) {
+    return res.status(400).json({ success: false, message: "Usuario destino invalido." });
+  }
+  if (String(seguidorId) === String(seguidoId)) {
+    return res.status(400).json({ success: false, message: "No puedes seguirte a ti mismo." });
+  }
+
   try {
-    const seguidorId = req.session.user.id;
-    const seguidoId = parseInt(req.params.id, 10);
-    if (seguidorId === seguidoId) {
-      return res.status(400).json({ success: false, message: "No válido" });
-    }
-    
-    const [seguidor, created] = await Seguidor.findOrCreate({
-      where: { seguidor_id: seguidorId, seguido_id: seguidoId }
+    const resultado = await sequelize.transaction(async (transaction) => {
+      const objetivo = await Usuario.findByPk(seguidoId, {
+        attributes: ["id", "activo"],
+        transaction,
+      });
+      if (!objetivo || !objetivo.activo) return { error: "No se encontro un usuario activo.", status: 404 };
+
+      const [, creado] = await Seguidor.findOrCreate({
+        where: { seguidor_id: seguidorId, seguido_id: seguidoId },
+        transaction,
+      });
+      if (creado) {
+        await Notificacion.create({
+          usuario_id: seguidoId,
+          actor_id: seguidorId,
+          tipo: "nuevo_seguidor",
+        }, { transaction });
+      }
+      const followersCount = await Seguidor.count({ where: { seguido_id: seguidoId }, transaction });
+      return { following: true, followers_count: followersCount };
     });
 
-    if (created) {
-      await Notificacion.create({
-        usuario_id: seguidoId,
-        actor_id: seguidorId,
-        tipo: 'nuevo_seguidor',
-      });
-    }
-
-    res.json({ success: true });
+    if (resultado.error) return res.status(resultado.status).json({ success: false, message: resultado.error });
+    return res.json({ success: true, ...resultado });
   } catch (error) {
-    console.error(error);
-    res
-      .status(500)
-      .json({ success: false, message: "Error al seguir usuario" });
+    console.error("Error al seguir usuario:", error);
+    return res.status(500).json({ success: false, message: "No se pudo seguir al usuario." });
   }
 };
 
 exports.dejarSeguir = async (req, res) => {
+  const seguidorId = req.session.user.id;
+  const seguidoId = Number(req.params.id);
+  if (!Number.isInteger(seguidoId) || seguidoId <= 0) {
+    return res.status(400).json({ success: false, message: "Usuario destino invalido." });
+  }
+
   try {
-    const seguidorId = req.session.user.id;
-    const seguidoId = parseInt(req.params.id, 10);
-    
-    await Seguidor.destroy({
-      where: { seguidor_id: seguidorId, seguido_id: seguidoId }
-    });
-    
-    res.json({ success: true });
+    await Seguidor.destroy({ where: { seguidor_id: seguidorId, seguido_id: seguidoId } });
+    const followersCount = await Seguidor.count({ where: { seguido_id: seguidoId } });
+    return res.json({ success: true, following: false, followers_count: followersCount });
   } catch (error) {
-    console.error(error);
-    res
-      .status(500)
-      .json({ success: false, message: "Error al dejar de seguir" });
+    console.error("Error al dejar de seguir usuario:", error);
+    return res.status(500).json({ success: false, message: "No se pudo dejar de seguir al usuario." });
   }
 };
 

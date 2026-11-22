@@ -86,6 +86,11 @@ const inicializarAPP = async () => {
   try {
     const { sequelize } = require("./models");
     await sequelize.sync({ alter: true });
+    await sequelize.query(
+      `UPDATE publicaciones
+       SET bloqueada_edicion = true
+       WHERE id IN (SELECT DISTINCT publicacion_id FROM denuncias_publicacion)`
+    );
     console.log("Base de datos sincronizada ");
 
     const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;

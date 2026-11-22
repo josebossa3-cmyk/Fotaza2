@@ -4,12 +4,20 @@ exports.verNotificaciones = async (req, res) => {
   if (!req.session.user) return res.redirect("/auth/login");
 
   try {
-    const notificaciones = await Notificacion.findAll({
+    const notificacionesRows = await Notificacion.findAll({
       where: { usuario_id: req.session.user.id },
       include: [
         { model: Usuario, as: "actor", attributes: ["id", "nombre", "foto_perfil"] }
       ],
       order: [["fecha", "DESC"]],
+    });
+    const notificaciones = notificacionesRows.map((notificacion) => {
+      const fila = notificacion.get({ plain: true });
+      return {
+        ...fila,
+        actor_nombre: fila.actor?.nombre || "Usuario",
+        actor_foto: fila.actor?.foto_perfil || null,
+      };
     });
 
     await Notificacion.update(

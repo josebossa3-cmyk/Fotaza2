@@ -1,4 +1,4 @@
-const { sequelize, Publicacion, Notificacion, Comentario, Valoracion, Like } = require("../models");
+const { sequelize, Publicacion, Notificacion, Comentario, Valoracion, Like, Conversacion } = require("../models");
 
 const EXPLORAR_DEMOS = [
   {
@@ -383,11 +383,21 @@ exports.ver = async (req, res) => {
       `SELECT COUNT(*)::int AS count FROM denuncias_publicacion WHERE publicacion_id = $1`,
       { bind: [id] }
     );
-    const tieneDenuncias = (denunciasPubRows[0]?.count || 0) > 0;
+    const tieneDenuncias = publicacion.bloqueada_edicion || (denunciasPubRows[0]?.count || 0) > 0;
+
+    let conversacionInteresId = null;
+    if (req.session.user && req.session.user.id !== publicacion.usuario_id) {
+      const conversacion = await Conversacion.findOne({
+        attributes: ["id"],
+        where: { publicacion_id: publicacion.id, interesado_id: req.session.user.id },
+        raw: true,
+      });
+      conversacionInteresId = conversacion?.id || null;
+    }
 
     // Si el usuario actual es el autor, cargar detalle de comentarios denunciados para moderarlos
     let comentariosDenunciadosDetalle = [];
-    if (req.session.user && req.session.user.id === publicacion.autor_id) {
+    if (req.session.user && String(req.session.user.id) === String(publicacion.autor_id)) {
       const [detallesComentarios] = await sequelize.query(
         `SELECT dc.id AS denuncia_id, dc.motivo, dc.descripcion, dc.fecha,
                 c.id AS comentario_id, c.contenido AS comentario_texto,
@@ -413,6 +423,7 @@ exports.ver = async (req, res) => {
       tieneDenuncias,
       yaDenuncioPub,
       comentariosDenunciadosDetalle,
+      conversacionInteresId,
       user: req.session.user || null,
     });
 
@@ -607,7 +618,7 @@ exports.cerrarComentarios = async (req, res) => {
     if (!pub || pub.estado !== "activa") {
       return res.status(404).render("404");
     }
-    if (pub.usuario_id !== req.session.user.id) {
+    if (String(pub.usuario_id) !== String(req.session.user.id)) {
       return res.status(403).send("Solo el autor puede cambiar el estado de los comentarios.");
     }
 
@@ -639,7 +650,7 @@ exports.valorar = async (req, res) => {
       return res.status(404).json({ error: "Publicacion no encontrada" });
     }
 
-    if (pub && pub.usuario_id === req.session.user.id) {
+    if (pub && String(pub.usuario_id) === String(req.session.user.id)) {
       return res.status(403).json({ error: "No podés valorar tu propia publicación" });
     }
 

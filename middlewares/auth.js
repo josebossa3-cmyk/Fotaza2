@@ -3,7 +3,7 @@ const { Sesion, Usuario } = require("../models");
 // verifica que el usuario esté autenticado mediante sesión
 const ensureAuthenticated = async (req, res, next) => {
     if (!req.session || !req.session.user) {
-        if (req.is("application/json") || req.path.endsWith("_api") || req.xhr) {
+        if (req.is("application/json") || req.path.endsWith("_api") || req.xhr || req.get("Accept")?.includes("application/json") || (req.accepts("json") && !req.accepts("html"))) {
             return res.status(401).json({ success: false, error: "No autenticado" });
         }
         req.flash("error_msg", "Debes iniciar sesión para acceder a esta página.");

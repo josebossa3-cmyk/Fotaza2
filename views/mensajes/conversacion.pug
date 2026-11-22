@@ -1,0 +1,31 @@
+extends ../layout
+
+block content
+  - var otraPersona = String(conversacion.autor_id) === String(userId) ? conversacion.interesado : conversacion.autor
+  .container.py-4
+    .d-flex.align-items-center.justify-content-between.mb-3
+      div
+        a.small.text-decoration-none(href="/mensajes") Volver a mensajes
+        h1.h4.mb-0.mt-1 Conversacion con #{otraPersona.nombre}
+        a.small.text-decoration-none(href=`/usuarios/${otraPersona.id}`) Ver perfil
+        p.text-muted.small.mb-0 Sobre: #{conversacion.publicacion.titulo}
+      a.btn.btn-sm.btn-outline-secondary(href=`/publicaciones/${conversacion.publicacion.id}`) Ver publicacion
+
+    .card.shadow-sm
+      .card-body(style="min-height: 280px; max-height: 60vh; overflow-y: auto")
+        if !conversacion.mensajes.length
+          p.text-muted.text-center.py-5 La conversacion comienza cuando envies un mensaje.
+        else
+          each mensaje in conversacion.mensajes
+            - var esMio = String(mensaje.remitente_id) === String(userId)
+            .d-flex.mb-3(class=esMio ? 'justify-content-end' : 'justify-content-start')
+              .p-3.rounded(class=esMio ? 'bg-primary text-white' : 'bg-light' style="max-width: 80%; white-space: pre-wrap")
+                p.mb-1= mensaje.contenido
+                small(class=esMio ? 'text-white-50' : 'text-muted')= new Date(mensaje.fecha).toLocaleString('es-AR')
+
+      .card-footer.bg-white
+        form(method="POST" action=`/mensajes/${conversacion.id}`)
+          label.form-label(for="mensaje") Mensaje
+          .input-group
+            textarea.form-control#mensaje(name="contenido" rows="2" maxlength="2000" required placeholder="Escribi tu mensaje...")
+            button.btn.btn-primary(type="submit") Enviar

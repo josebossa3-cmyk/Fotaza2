@@ -10,7 +10,7 @@ html(lang="es")
         link(rel="stylesheet" href="/css/modal.css")
         link(rel='icon' href='/favicon.png' type='image/png')
         block extra_head
-    body.d-flex.flex-column(style="min-height: 100vh;")
+    body.d-flex.flex-column(style="min-height: 100vh;" data-user-id=(currentUser ? String(currentUser.id) : ""))
         include partials/header.pug
         
         .container.mt-4.flex-grow-1

@@ -16,6 +16,7 @@ block content
         -
           var icono = 'bi-bell';
           var mensaje = '';
+          var destino = n.tipo === 'me_interesa' ? `/mensajes/${n.referencia_id}` : `/usuarios/${n.actor_id}`;
           if (n.tipo === 'comentario') {
             icono = 'bi-chat-fill';
             mensaje = ' comentó tu publicación';
@@ -47,7 +48,7 @@ block content
          
           .flex-grow-1
             span
-              a.text-decoration-none.text-dark(href=`/usuarios/${n.actor_id}`)
+              a.text-decoration-none.text-dark(href=destino)
                 = n.actor_nombre
               = mensaje
             .text-muted.small.mt-1
