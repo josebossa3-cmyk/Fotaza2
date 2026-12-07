@@ -86,13 +86,15 @@ block content
 
           //- Botón Guardar
           if user && String(user.id) !== String(publicacion.autor_id)
-            button.btn.btn-outline-primary.w-100.mb-2(
-              type="button"
-              id="btn-guardar"
-              data-id=publicacion.id
-            )
-              i.bi.bi-bookmark.me-2
-              | Guardar
+            form(method="POST" action=`/publicaciones/${publicacion.id}/guardar`)
+              if coleccionesUsuario && coleccionesUsuario.length
+                label.form-label.small(for="coleccion-guardar") Guardar en
+                select#coleccion-guardar.form-select.form-select-sm.mb-2(name="coleccion_id")
+                  each coleccion in coleccionesUsuario
+                    option(value=coleccion.id)= coleccion.nombre
+              button.btn.btn-outline-primary.w-100.mb-2(type="submit")
+                i.bi.bi-bookmark.me-2
+                = yaGuardada ? 'Ya guardada' : 'Guardar'
 
           //- Botón Me Interesa
           if user && String(user.id) !== String(publicacion.autor_id)

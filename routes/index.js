@@ -6,6 +6,7 @@ const seguidosController = require("../controllers/seguidosController");
 const usuarioController = require("../controllers/usuarioController");
 const validadorController = require("../controllers/validadorController");
 const mensajeriaController = require("../controllers/mensajeriaController");
+const favoritosController = require("../controllers/favoritosController");
 const { ensureAuthenticated } = require("../middlewares/auth");
 
 // Ruta principal
@@ -50,7 +51,11 @@ router.post("/mensajes/:id", ensureAuthenticated, mensajeriaController.enviarMen
 router.get("/buscar", usuarioController.buscarUsuarios);
 
 // Placeholders
-router.get("/favoritos", proximamente("Mis favoritos"));
+router.get("/favoritos", ensureAuthenticated, favoritosController.ver);
+router.post("/favoritos/colecciones", ensureAuthenticated, favoritosController.crearColeccion);
+router.post("/favoritos/guardados/:guardadoId/quitar", ensureAuthenticated, favoritosController.quitar);
+router.post("/publicaciones/:id/guardar", ensureAuthenticated, favoritosController.guardar);
+router.get("/publicaciones/:id/guardado", ensureAuthenticated, favoritosController.estado);
 router.get("/comunidad", proximamente("Comunidad"));
 router.get("/privacidad", proximamente("Privacidad"));
 router.get("/terminos", proximamente("Términos"));

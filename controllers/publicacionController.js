@@ -1,4 +1,4 @@
-const { sequelize, Publicacion, Notificacion, Comentario, Valoracion, Like, Conversacion } = require("../models");
+const { sequelize, Publicacion, Notificacion, Comentario, Valoracion, Like, Conversacion, Coleccion, Guardado } = require("../models");
 
 const EXPLORAR_DEMOS = [
   {
@@ -386,13 +386,24 @@ exports.ver = async (req, res) => {
     const tieneDenuncias = publicacion.bloqueada_edicion || (denunciasPubRows[0]?.count || 0) > 0;
 
     let conversacionInteresId = null;
-    if (req.session.user && req.session.user.id !== publicacion.usuario_id) {
+    let coleccionesUsuario = [];
+    let yaGuardada = false;
+    if (req.session.user && String(req.session.user.id) !== String(publicacion.usuario_id)) {
       const conversacion = await Conversacion.findOne({
         attributes: ["id"],
         where: { publicacion_id: publicacion.id, interesado_id: req.session.user.id },
         raw: true,
       });
       conversacionInteresId = conversacion?.id || null;
+      coleccionesUsuario = await Coleccion.findAll({
+        where: { usuario_id: req.session.user.id },
+        order: [["nombre", "ASC"]],
+        raw: true,
+      });
+      yaGuardada = Boolean(await Guardado.findOne({
+        where: { usuario_id: req.session.user.id, publicacion_id: publicacion.id },
+        attributes: ["id"],
+      }));
     }
 
     // Si el usuario actual es el autor, cargar detalle de comentarios denunciados para moderarlos
@@ -424,6 +435,8 @@ exports.ver = async (req, res) => {
       yaDenuncioPub,
       comentariosDenunciadosDetalle,
       conversacionInteresId,
+      coleccionesUsuario,
+      yaGuardada,
       user: req.session.user || null,
     });
 

@@ -9,6 +9,12 @@ function parseEtiquetas(str) {
   return parts.length ? parts : null;
 }
 
+function escaparXml(texto) {
+  return String(texto).replace(/[&<>"']/g, (caracter) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;",
+  })[caracter]);
+}
+
 exports.getLogin = (req, res) => {
   if (req.session.user) {
     return res.redirect("/");
@@ -184,6 +190,10 @@ exports.postSubirFoto = async (req, res) => {
     const descripcion = (req.body.descripcion || "").trim() || null;
     const etiquetas = parseEtiquetas(req.body.etiquetas);
     const licencia = req.body.licencia || 'libre';
+    if (licencia !== "libre" && licencia !== "copyright") {
+      req.flash("error_msg", "Selecciona una licencia válida.");
+      return res.redirect("/auth/subirFoto");
+    }
 
     // Procesar imagen en memoria con sharp
     let finalBuffer = req.file.buffer;
@@ -195,11 +205,14 @@ exports.postSubirFoto = async (req, res) => {
       .toBuffer();
 
     if (licencia === 'copyright') {
-      const textoMarca = req.body.texto_marca || req.session.user.nombre;
+      const textoMarca = (typeof req.body.texto_marca === "string" ? req.body.texto_marca.trim() : "").slice(0, 100) || req.session.user.nombre;
+      const metadata = await sharp(finalBuffer).metadata();
+      const overlayHeight = Math.min(96, Math.max(48, Math.round(metadata.width * 0.09)));
+      const fontSize = Math.max(18, Math.min(34, Math.round(overlayHeight * 0.42)));
       const svgTexto = `
-        <svg width="800" height="80">
-          <rect width="800" height="80" fill="rgba(0,0,0,0.4)" rx="5"/>
-          <text x="400" y="52" font-family="Arial" font-size="36" fill="white" text-anchor="middle">© ${textoMarca}</text>
+        <svg width="${metadata.width}" height="${overlayHeight}" xmlns="http://www.w3.org/2000/svg">
+          <rect width="${metadata.width}" height="${overlayHeight}" fill="black" fill-opacity="0.4"/>
+          <text x="50%" y="50%" dominant-baseline="middle" font-family="Arial, sans-serif" font-size="${fontSize}" fill="white" text-anchor="middle">© ${escaparXml(textoMarca)}</text>
         </svg>`;
 
       finalBuffer = await sharp(finalBuffer)
@@ -209,7 +222,7 @@ exports.postSubirFoto = async (req, res) => {
 
     // Convertir a data URI base64
     const base64 = finalBuffer.toString('base64');
-    const dataUri = `data:${req.file.mimetype};base64,${base64}`;
+    const dataUri = `data:image/jpeg;base64,${base64}`;
 
     await Publicacion.create({
       titulo,
@@ -221,7 +234,7 @@ exports.postSubirFoto = async (req, res) => {
       etiquetas,
       licencia: licencia,
       marca_agua: licencia === 'copyright',
-      texto_marca: licencia === 'copyright' ? (req.body.texto_marca || req.session.user.nombre) : null,
+      texto_marca: licencia === 'copyright' ? ((typeof req.body.texto_marca === "string" ? req.body.texto_marca.trim() : "").slice(0, 100) || req.session.user.nombre).slice(0, 100) : null,
       usuario_id: req.session.user.id,
     });
 

@@ -6,6 +6,7 @@ const Comentario = require("./Comentario");
 const Notificacion = require("./Notificacion");
 const Valoracion = require("./Valoracion");
 const Guardado = require("./Guardado");
+const Coleccion = require("./Coleccion");
 const Seguidor = require("./Seguidor");
 const Like = require("./Like");
 const DenunciaPublicacion = require("./DenunciaPublicacion");
@@ -42,6 +43,10 @@ Usuario.hasMany(Guardado, { foreignKey: "usuario_id" });
 Guardado.belongsTo(Usuario, { foreignKey: "usuario_id" });
 Publicacion.hasMany(Guardado, { foreignKey: "publicacion_id", as: "guardados" });
 Guardado.belongsTo(Publicacion, { foreignKey: "publicacion_id" });
+Usuario.hasMany(Coleccion, { foreignKey: "usuario_id", as: "colecciones" });
+Coleccion.belongsTo(Usuario, { foreignKey: "usuario_id", as: "usuario" });
+Coleccion.hasMany(Guardado, { foreignKey: "coleccion_id", as: "guardados" });
+Guardado.belongsTo(Coleccion, { foreignKey: "coleccion_id", as: "coleccion" });
 
 // Relaciones Like
 Usuario.hasMany(Like, { foreignKey: "usuario_id" });
@@ -106,6 +111,7 @@ module.exports = {
   Notificacion,
   Valoracion,
   Guardado,
+  Coleccion,
   Seguidor,
   Sesion,
   Like,

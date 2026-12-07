@@ -23,15 +23,6 @@ block content
             button#followToggle.btn.btn-sm.btn-primary(type="button" data-siguiendo=siguiendo ? '1' : '0' data-user-id=usuario.id)
               = siguiendo ? 'Dejar de seguir' : 'Seguir'
 
-  if currentUser && String(currentUser.id) === String(usuario.id) && guardados && guardados.length
-    h2.h5.mb-3 Guardados
-    .row.g-3.mb-5
-      each g in guardados
-        .col-6.col-md-3
-          - var u = g.ruta_archivo && (String(g.ruta_archivo).startsWith('http') || String(g.ruta_archivo).startsWith('data:')) ? g.ruta_archivo : (g.ruta_archivo && String(g.ruta_archivo).charAt(0) === '/' ? g.ruta_archivo : '/' + (g.ruta_archivo || ''))
-          a.text-decoration-none(href="/publicaciones")
-            img.rounded.w-100(src=u alt=g.titulo style="object-fit: cover; height: 120px;")
-
   -
     function inicialesPerfil(nombre) {
       var p = String(nombre || '').trim().split(/\s+/).filter(Boolean);

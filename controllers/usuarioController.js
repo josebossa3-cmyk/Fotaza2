@@ -1,4 +1,4 @@
-const { sequelize, Usuario, Publicacion, Notificacion, Seguidor, Guardado } = require("../models");
+const { sequelize, Usuario, Publicacion, Notificacion, Seguidor } = require("../models");
 const { Op } = require("sequelize");
 const sharp = require("sharp");
 
@@ -82,21 +82,10 @@ exports.verPerfil = async (req, res) => {
       siguiendo = !!existeSeguidor;
     }
 
-    // Obtener publicaciones guardadas
-    let guardados = [];
-    if (req.session.user && String(req.session.user.id) === String(usuario.id)) {
-      const guardadosModel = await Guardado.findAll({
-        where: { usuario_id: req.session.user.id },
-        include: [{ model: Publicacion }]
-      });
-      guardados = guardadosModel.map(g => g.Publicacion);
-    }
-
     res.render("usuarios/perfil", {
       title: `Perfil de ${usuario.nombre}`,
       usuario,
       publicaciones,
-      guardados,
       siguiendo,
       currentUser: req.session.user,
     });
@@ -162,6 +151,23 @@ exports.dejarSeguir = async (req, res) => {
   } catch (error) {
     console.error("Error al dejar de seguir usuario:", error);
     return res.status(500).json({ success: false, message: "No se pudo dejar de seguir al usuario." });
+  }
+};
+
+exports.estadoSeguimiento = async (req, res) => {
+  const seguidoId = Number(req.params.id);
+  if (!Number.isInteger(seguidoId) || seguidoId < 1) {
+    return res.status(400).json({ success: false, message: "Usuario inválido." });
+  }
+  try {
+    const seguimiento = await Seguidor.findOne({
+      where: { seguidor_id: req.session.user.id, seguido_id: seguidoId },
+      attributes: ["seguidor_id"],
+    });
+    return res.json({ success: true, following: Boolean(seguimiento) });
+  } catch (error) {
+    console.error("Error al consultar seguimiento:", error);
+    return res.status(500).json({ success: false, message: "No se pudo consultar el seguimiento." });
   }
 };
 

@@ -1,0 +1,34 @@
+extends ../layout
+
+block content
+  .d-flex.flex-wrap.align-items-center.justify-content-between.gap-3.mb-4
+    div
+      h1.h3.mb-1 Mis colecciones
+      p.text-muted.mb-0 Tus publicaciones guardadas solo son visibles para vos.
+    form.d-flex.gap-2(method="POST" action="/favoritos/colecciones")
+      input.form-control(type="text" name="nombre" maxlength="80" placeholder="Nueva colección" required aria-label="Nombre de la colección")
+      button.btn.btn-primary(type="submit") Crear
+
+  if colecciones && colecciones.length
+    each coleccion in colecciones
+      section.mb-5
+        h2.h5.mb-3= coleccion.nombre
+        - var guardadosActivos = (coleccion.guardados || []).filter(function (g) { return g.Publicacion && g.Publicacion.estado === 'activa'; })
+        if guardadosActivos.length
+          .row.g-3
+            each guardado in guardadosActivos
+              - var pub = guardado.Publicacion
+              - var src = pub.ruta_archivo && (String(pub.ruta_archivo).startsWith('http') || String(pub.ruta_archivo).startsWith('data:')) ? pub.ruta_archivo : (pub.ruta_archivo && String(pub.ruta_archivo).charAt(0) === '/' ? pub.ruta_archivo : '/' + (pub.ruta_archivo || ''))
+              .col-6.col-md-3
+                .card.h-100.shadow-sm
+                  a(href=`/publicaciones/${pub.id}`)
+                    img.card-img-top(src=src alt=pub.titulo style="height: 180px; object-fit: cover")
+                  .card-body
+                    a.card-title.text-decoration-none(href=`/publicaciones/${pub.id}`)= pub.titulo
+                    form.mt-2(method="POST" action=`/favoritos/guardados/${guardado.id}/quitar`)
+                      button.btn.btn-sm.btn-outline-danger(type="submit") Quitar
+        else
+          p.text-muted Esta colección todavía no tiene publicaciones.
+  else
+    .alert.alert-info
+      | Todavía no tenés colecciones. Creá una arriba o guardá una publicación para crear automáticamente “Favoritos”.

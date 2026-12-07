@@ -9,12 +9,17 @@ const Guardado = sequelize.define(
       primaryKey: true,
       autoIncrement: true,
     },
+    coleccion_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
   },
   {
     tableName: "guardados",
     timestamps: true,
     createdAt: "fecha",
     updatedAt: false,
+    indexes: [{ unique: true, fields: ["usuario_id", "coleccion_id", "publicacion_id"] }],
   }
 );
 

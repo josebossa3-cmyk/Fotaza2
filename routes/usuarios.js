@@ -24,4 +24,7 @@ router.post("/:id/seguir", ensureAuthenticated, usuarioController.seguir);
 // Ruta para dejar de seguir
 router.post("/:id/dejar-seguir", ensureAuthenticated, usuarioController.dejarSeguir);
 
+// Estado de seguimiento
+router.get("/:id/seguir/status", ensureAuthenticated, usuarioController.estadoSeguimiento);
+
 module.exports = router;

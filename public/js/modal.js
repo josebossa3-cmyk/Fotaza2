@@ -60,6 +60,7 @@
   let saved = false;
   let likeCount = 0;
   let currentPubId = null;
+  let currentCard = null;
 
   function handleFromAuthor(name) {
     const slug = String(name || "usuario")
@@ -153,6 +154,7 @@
   modalEl.addEventListener("show.bs.modal", (e) => {
     const card = e.relatedTarget;
     if (!card) return;
+    currentCard = card;
 
     const gradient = card.dataset.gradient || "";
     const imageUrl = card.dataset.image || "";
@@ -195,7 +197,7 @@
     }
 
     following = false;
-    saved = false;
+    saved = card.dataset.saved === "1";
 
     setPanelMedia(gradient, imageUrl);
     initialsEl.textContent = initials;
@@ -217,6 +219,45 @@
     syncHeartUI();
     syncFollowUI();
     syncSaveUI();
+
+    const currentUserId = document.body.dataset.userId || "";
+    const authorId = card.dataset.authorId || "";
+    const esPropia = currentUserId && authorId && String(currentUserId) === String(authorId);
+    followBtn.style.display = esPropia ? "none" : "";
+    const sePuedeGuardar = Boolean(pubId) &&
+      !String(pubId).startsWith("demo") &&
+      !esPropia &&
+      Boolean(currentUserId);
+    saveBtn.style.display = sePuedeGuardar ? "" : "none";
+    saveBtn.disabled = false;
+    if (!esPropia && authorId) {
+      fetch(`/usuarios/${authorId}/seguir/status`, {
+        headers: { Accept: "application/json" },
+      })
+        .then((res) => res.ok ? res.json() : null)
+        .then((data) => {
+          if (data) {
+            following = Boolean(data.following);
+            syncFollowUI();
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (pubId && !String(pubId).startsWith("demo") && document.body.dataset.userId) {
+      fetch(`/publicaciones/${pubId}/guardado`, {
+        headers: { Accept: "application/json" },
+      })
+        .then((res) => res.ok ? res.json() : null)
+        .then((data) => {
+          if (data) {
+            saved = Boolean(data.saved);
+            syncSaveUI();
+            if (currentCard) currentCard.dataset.saved = saved ? "1" : "";
+          }
+        })
+        .catch(() => {});
+    }
 
     commentInput.value = "";
     commentsList.innerHTML = '<div class="text-center my-3"><span class="spinner-border spinner-border-sm text-secondary" role="status"></span></div>';
@@ -386,14 +427,69 @@
      });
   }
 
-  followBtn.addEventListener("click", () => {
-    following = !following;
-    syncFollowUI();
+  followBtn.addEventListener("click", async () => {
+    const card = document.querySelector(`.post-card[data-id="${currentPubId}"]`) ||
+      document.querySelector(`.masonry-item[data-id="${currentPubId}"]`);
+    const authorId = card ? card.dataset.authorId : "";
+    if (!authorId) return;
+    followBtn.disabled = true;
+    try {
+      const endpoint = following
+        ? `/usuarios/${authorId}/dejar-seguir`
+        : `/usuarios/${authorId}/seguir`;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (res.status === 401) {
+        alert("Debes iniciar sesión para seguir usuarios");
+        window.location.href = "/auth/login";
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "No se pudo actualizar el seguimiento.");
+      }
+      following = Boolean(data.following);
+      syncFollowUI();
+    } catch (error) {
+      alert(error.message || "No se pudo actualizar el seguimiento.");
+    } finally {
+      followBtn.disabled = false;
+    }
   });
 
-  saveBtn.addEventListener("click", () => {
-    saved = !saved;
-    syncSaveUI();
+  saveBtn.addEventListener("click", async () => {
+    if (!currentPubId || String(currentPubId).startsWith("demo")) return;
+    saveBtn.disabled = true;
+    try {
+      const res = await fetch(`/publicaciones/${currentPubId}/guardar`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({}),
+      });
+      if (res.status === 401) {
+        alert("Debes iniciar sesión para guardar publicaciones");
+        window.location.href = "/auth/login";
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "No se pudo actualizar el guardado.");
+      }
+      saved = true;
+      syncSaveUI();
+      if (currentCard) currentCard.dataset.saved = saved ? "1" : "";
+      window.alert("Publicación guardada.");
+    } catch (error) {
+      window.alert(error.message || "No se pudo guardar la publicación.");
+    } finally {
+      saveBtn.disabled = false;
+    }
   });
 
   function escapeHTML(str) {
