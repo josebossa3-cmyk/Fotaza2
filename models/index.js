@@ -2,6 +2,9 @@ const sequelize = require("../config/database");
 
 const Usuario = require("./Usuario");
 const Publicacion = require("./Publicacion");
+const Imagen = require("./Imagen");
+const Etiqueta = require("./Etiqueta");
+const PublicacionEtiqueta = require("./PublicacionEtiqueta");
 const Comentario = require("./Comentario");
 const Notificacion = require("./Notificacion");
 const Valoracion = require("./Valoracion");
@@ -18,6 +21,12 @@ const Mensaje = require("./Mensaje");
 // Relaciones Usuario - Publicacion
 Usuario.hasMany(Publicacion, { foreignKey: "usuario_id", as: "publicaciones" });
 Publicacion.belongsTo(Usuario, { foreignKey: "usuario_id", as: "autor" });
+Publicacion.hasMany(Imagen, { foreignKey: "publicacion_id", as: "imagenes", onDelete: "CASCADE" });
+Imagen.belongsTo(Publicacion, { foreignKey: "publicacion_id", as: "publicacion" });
+Imagen.hasMany(DenunciaPublicacion, { foreignKey: "imagen_id", as: "denunciasImagen" });
+DenunciaPublicacion.belongsTo(Imagen, { foreignKey: "imagen_id", as: "imagen" });
+Publicacion.belongsToMany(Etiqueta, { through: PublicacionEtiqueta, foreignKey: "publicacion_id", otherKey: "etiqueta_id", as: "etiquetas" });
+Etiqueta.belongsToMany(Publicacion, { through: PublicacionEtiqueta, foreignKey: "etiqueta_id", otherKey: "publicacion_id", as: "publicaciones" });
 
 // Relaciones Usuario - Comentario
 Usuario.hasMany(Comentario, { foreignKey: "usuario_id", as: "comentarios" });
@@ -107,6 +116,9 @@ module.exports = {
   sequelize,
   Usuario,
   Publicacion,
+  Imagen,
+  Etiqueta,
+  PublicacionEtiqueta,
   Comentario,
   Notificacion,
   Valoracion,

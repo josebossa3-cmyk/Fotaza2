@@ -6,12 +6,27 @@ block content
     .row.g-4
       //- Columna izquierda imagen
       .col-lg-8
-        .card.border-0.shadow-sm
-          img.card-img-top.rounded(
-            src=publicacion.ruta_archivo
-            alt=publicacion.titulo
-            style="max-height: 600px; object-fit: contain; background: #f8f9fa;"
-          )
+        if imagenesPublicacion && imagenesPublicacion.length > 1
+          #carouselImagenesPublicacion.carousel.slide(data-bs-ride="false")
+            .carousel-inner.card.border-0.shadow-sm
+              each imagen, indice in imagenesPublicacion
+                .carousel-item(class=indice === 0 ? "active" : "")
+                  img.d-block.w-100.rounded(
+                    src=imagen.ruta_archivo
+                    alt=`${publicacion.titulo} - imagen ${indice + 1}`
+                    style="max-height: 600px; object-fit: contain; background: #f8f9fa;"
+                  )
+            button.carousel-control-prev(type="button" data-bs-target="#carouselImagenesPublicacion" data-bs-slide="prev" aria-label="Imagen anterior")
+              span.carousel-control-prev-icon(aria-hidden="true")
+            button.carousel-control-next(type="button" data-bs-target="#carouselImagenesPublicacion" data-bs-slide="next" aria-label="Imagen siguiente")
+              span.carousel-control-next-icon(aria-hidden="true")
+        else
+          .card.border-0.shadow-sm
+            img.card-img-top.rounded(
+              src=(imagenesPublicacion && imagenesPublicacion.length ? imagenesPublicacion[0].ruta_archivo : publicacion.ruta_archivo)
+              alt=publicacion.titulo
+              style="max-height: 600px; object-fit: contain; background: #f8f9fa;"
+            )
 
       //- Columna derecha info
       .col-lg-4
@@ -40,6 +55,11 @@ block content
             h4.fw-bold= publicacion.titulo
             if publicacion.descripcion
               p.text-muted= publicacion.descripcion
+            if user && String(user.id) === String(publicacion.autor_id)
+              if !tieneDenuncias
+                a.btn.btn-sm.btn-outline-secondary.me-2(href=`/publicaciones/${publicacion.id}/editar`) Editar publicación
+                form.d-inline(method="POST" action=`/publicaciones/${publicacion.id}/eliminar` onsubmit="return confirm('¿Eliminar esta publicación?');")
+                  button.btn.btn-sm.btn-outline-danger(type="submit") Eliminar
 
           //- Etiquetas
           if publicacion.etiquetas && publicacion.etiquetas.length
@@ -47,12 +67,18 @@ block content
               each tag in publicacion.etiquetas
                 span.badge.bg-light.text-dark.border= tag
 
-          //- Licencia
-          .d-flex.align-items-center.gap-2
-            if publicacion.licencia === 'copyright'
-              span.badge.bg-warning.text-dark © Copyright
-            else
-              span.badge.bg-success Libre uso
+          //- Licencia y marca de agua por imagen
+          if imagenesPublicacion && imagenesPublicacion.length
+            .d-flex.flex-column.gap-2
+              each imagen, indice in imagenesPublicacion
+                .d-flex.align-items-center.gap-2
+                  span.small Imagen #{indice + 1}:
+                  if imagen.licencia === 'copyright'
+                    span.badge.bg-warning.text-dark © Copyright
+                    if imagen.marca_agua && imagen.texto_marca
+                      span.small.text-muted Marca: #{imagen.texto_marca}
+                  else
+                    span.badge.bg-success Libre uso
 
           hr
 
@@ -113,10 +139,10 @@ block content
 
           //Botón Denunciar Publicación 
           if user && String(user.id) !== String(publicacion.autor_id)
-            if yaDenuncioPub
+            if !imagenesDenunciables.length
               .badge.bg-secondary.text-white.w-100.py-2.mb-2
                 i.bi.bi-flag-fill.me-1
-                | Ya denunciaste esta publicación
+                | Ya denunciaste todas las imágenes
             else
               button.btn.btn-outline-danger.w-100.mb-2#btn-abrir-denuncia(
                 type="button"
@@ -255,6 +281,11 @@ block content
           .modal-body
             form#formDenunciaPub
               .mb-3
+                label.form-label.fw-semibold(for="imagenDenunciaPub") Imagen denunciada *
+                select.form-select#imagenDenunciaPub(required)
+                  each imagen in imagenesDenunciables
+                    option(value=imagen.id) Imagen #{imagen.orden + 1}
+              .mb-3
                 label.form-label.fw-semibold(for="motivoPub") Motivo de la denuncia *
                 select.form-select#motivoPub(required)
                   option(value="" disabled selected) Seleccioná un motivo...
@@ -308,15 +339,16 @@ block append scripts
       btnEnviarPub.addEventListener('click', async () => {
         const motivo = document.getElementById('motivoPub').value;
         const descripcion = document.getElementById('descPub').value;
-        if (!motivo || !descripcion.trim()) {
-          alert('Selecciona un motivo y explica la denuncia.');
+        const imagen_id = Number(document.getElementById('imagenDenunciaPub').value);
+        if (!motivo || !descripcion.trim() || !imagen_id) {
+          alert('Selecciona una imagen, un motivo y explica la denuncia.');
           return;
         }
         try {
           const res = await fetch('/publicaciones/#{publicacion.id}/denunciar', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ motivo, descripcion })
+            body: JSON.stringify({ motivo, descripcion, imagen_id })
           });
           const data = await res.json();
           alert(data.message);

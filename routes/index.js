@@ -21,6 +21,9 @@ const proximamente = (pageTitle) => (req, res) => {
 
 // Explorar (publicaciones)
 router.get("/publicaciones", publicacionController.explorar);
+router.get("/publicaciones/:id/editar", ensureAuthenticated, publicacionController.editarFormulario);
+router.post("/publicaciones/:id/editar", ensureAuthenticated, publicacionController.editar);
+router.post("/publicaciones/:id/eliminar", ensureAuthenticated, publicacionController.eliminar);
 router.get("/publicaciones/:id", publicacionController.ver);
 router.post("/publicaciones/:id/comentar", ensureAuthenticated, publicacionController.comentar);
 router.get("/publicaciones/:id/comentarios_api", publicacionController.getComentariosApi);

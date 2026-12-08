@@ -46,10 +46,20 @@ block content
 
           select.explore-filter-select(name="orden")
             option(value="reciente" selected=orden==='reciente' || !orden) Más recientes
+            option(value="antiguo" selected=orden==='antiguo') Más antiguas
             option(value="valoracion" selected=orden==='valoracion') Mejor valoradas
             option(value="comentarios" selected=orden==='comentarios') Más comentadas
 
-          if q || licencia || orden
+          input.form-control.form-control-sm.w-auto(type="text" name="etiqueta" value=etiqueta || '' placeholder="Etiqueta exacta" aria-label="Filtrar por etiqueta")
+          input.form-control.form-control-sm.w-auto(type="text" name="autor" value=autor || '' placeholder="Autor" aria-label="Filtrar por autor")
+          label.small.mb-0(for="filtroDesde") Desde
+          input#filtroDesde.form-control.form-control-sm.w-auto(type="date" name="desde" value=desde || '' aria-label="Fecha desde")
+          label.small.mb-0(for="filtroHasta") Hasta
+          input#filtroHasta.form-control.form-control-sm.w-auto(type="date" name="hasta" value=hasta || '' aria-label="Fecha hasta")
+          input.form-control.form-control-sm.w-auto(type="number" name="valoracion_minima" min="1" max="5" step="0.1" value=valoracion_minima || '' placeholder="Valoración mínima" aria-label="Valoración mínima")
+          button.btn.btn-sm.btn-dark(type="submit") Filtrar
+
+          if q || (currentUser && licencia) || etiqueta || autor || desde || hasta || valoracion_minima || (orden && orden !== 'reciente')
             a.explore-filter-clear(href="/publicaciones") Limpiar filtros
 
       
@@ -71,6 +81,8 @@ block content
       p.explore-search-result
         | #{totalResultados || 0} resultado#{totalResultados !== 1 ? 's' : ''} para
         strong  "#{q}"
+    else if totalResultados != null
+      p.explore-search-result #{totalResultados} resultado#{totalResultados !== 1 ? 's' : ''}
 
     if loadError
       p.explore-alert(role="alert") No se pudieron cargar las publicaciones. Intenta de nuevo más tarde.
@@ -122,5 +134,22 @@ block content
           |
           a(href="/auth/subirFoto") subir una foto
           | .
+
+    if totalPaginas > 1
+      - var queryBase = queryString ? queryString + '&' : ''
+      nav(aria-label="Paginación de publicaciones")
+        ul.pagination.justify-content-center.mt-4
+          li.page-item(class=pagina <= 1 ? 'disabled' : '')
+            if pagina > 1
+              a.page-link(href=`/publicaciones?${queryBase}pagina=${pagina - 1}` aria-label="Anterior") Anterior
+            else
+              span.page-link Anterior
+          li.page-item.disabled
+            span.page-link Página #{pagina} de #{totalPaginas}
+          li.page-item(class=pagina >= totalPaginas ? 'disabled' : '')
+            if pagina < totalPaginas
+              a.page-link(href=`/publicaciones?${queryBase}pagina=${pagina + 1}` aria-label="Siguiente") Siguiente
+            else
+              span.page-link Siguiente
 
   script(src="/js/explorar.js" defer)

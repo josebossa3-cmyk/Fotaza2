@@ -30,18 +30,16 @@ const DenunciaPublicacion = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: false,
     },
+    imagen_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
   },
   {
     tableName: "denuncias_publicacion",
     timestamps: true,
     createdAt: "fecha",
     updatedAt: false,
-    indexes: [
-      {
-        unique: true,
-        fields: ["usuario_id", "publicacion_id"],
-      },
-    ],
   }
 );
 

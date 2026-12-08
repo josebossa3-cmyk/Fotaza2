@@ -59,4 +59,5 @@ block content
 
          
           if !n.leida
-            span.rounded-circle.bg-primary.d-inline-block(style="width:8px; height:8px; flex-shrink:0;")
+            form(method="POST" action=`/notificaciones/${n.id}/leer`)
+              button.btn.btn-sm.btn-outline-primary(type="submit") Marcar leída

@@ -100,6 +100,7 @@ block content
                     style="max-height: 140px; object-fit: cover;"
                   )
                 .col-md-9.col-lg-10
+                  p.small.text-muted.mb-0 Imagen #{Number(pub.imagen_orden || 0) + 1}
                   if pub.descripcion
                     p.small.text-muted.mb-2
                       strong Descripción: 
@@ -134,11 +135,13 @@ block content
                   //- Acciones del validador
                   .d-flex.flex-wrap.align-items-center.gap-2.pt-2.border-top
                     form(method="POST" action=`/validador/publicaciones/${pub.id}/bajar` onsubmit="return confirm('¿Confirmas que deseas DAR DE BAJA esta publicación? Si el autor acumula 3 bajas, su cuenta será desactivada.');")
+                      input(type="hidden" name="imagen_id" value=pub.imagen_id)
                       button.btn.btn-danger.btn-sm(type="submit")
                         i.bi.bi-slash-circle.me-1
                         | Dar de baja publicación
                     
                     form(method="POST" action=`/validador/publicaciones/${pub.id}/desestimar` onsubmit="return confirm('¿Deseas desestimar estas denuncias? La publicación continuará visible.');")
+                      input(type="hidden" name="imagen_id" value=pub.imagen_id)
                       button.btn.btn-outline-secondary.btn-sm(type="submit")
                         i.bi.bi-check2-circle.me-1
                         | Desestimar denuncias

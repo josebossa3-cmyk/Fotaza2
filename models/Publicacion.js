@@ -30,20 +30,6 @@ const Publicacion = sequelize.define(
     tamaño_bytes: {
       type: DataTypes.BIGINT,
     },
-    etiquetas: {
-      type: DataTypes.ARRAY(DataTypes.TEXT),
-    },
-    licencia: {
-      type: DataTypes.STRING(20),
-      defaultValue: "libre",
-    },
-    marca_agua: {
-      type: DataTypes.BOOLEAN,
-      defaultValue: false,
-    },
-    texto_marca: {
-      type: DataTypes.STRING(100),
-    },
     estado: {
       type: DataTypes.STRING(20),
       defaultValue: "activa",

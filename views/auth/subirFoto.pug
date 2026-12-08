@@ -8,7 +8,9 @@ block content
       form(action="/auth/subirFoto" method="POST" enctype="multipart/form-data")
         .mb-3
           label.form-label(for="imagen") Imagen
-          input#imagen.form-control(type="file" name="imagen" accept="image/jpeg,image/png,image/gif,image/webp" required)
+          input#imagen.form-control(type="file" name="imagen" accept="image/jpeg,image/png,image/gif,image/webp" multiple required)
+          .form-text Podés seleccionar entre 1 y 10 imágenes para la publicación.
+        #configuracionImagenes.mb-3
         .mb-3
           label.form-label(for="titulo") Título
           input#titulo.form-control(type="text" name="titulo" maxlength="255" placeholder="Ej. Atardecer en la ciudad")
@@ -17,15 +19,7 @@ block content
           textarea#descripcion.form-control(name="descripcion" rows="3" placeholder="Opcional")
         .mb-3
           label.form-label(for="etiquetas") Etiquetas
-          input#etiquetas.form-control(type="text" name="etiquetas" placeholder="Separadas por coma: fotografía, urbano")
-        .mb-3
-          label.form-label(for="licencia") Licencia
-          select#licencia.form-select(name="licencia" required)
-            option(value="libre") Libre uso
-            option(value="copyright") Copyright
-        .mb-3#campoMarca(style="display:none")
-          label.form-label(for="texto_marca") Texto de la marca de agua (opcional)
-          input#texto_marca.form-control(type="text" name="texto_marca" placeholder="Ej: © Juan Pérez")
+          input#etiquetas.form-control(type="text" name="etiquetas" placeholder="Separadas por coma: fotografía, urbano" required)
         .d-grid
           button.btn.btn-primary(type="submit")
             i.bi.bi-cloud-upload.me-2
@@ -49,7 +43,42 @@ block content
 
 block scripts
   script.
-    document.getElementById('licencia').addEventListener('change', function() {
-      document.getElementById('campoMarca').style.display = 
-        this.value === 'copyright' ? 'block' : 'none';
+    const selectorImagenes = document.getElementById('imagen');
+    const configuracionImagenes = document.getElementById('configuracionImagenes');
+    selectorImagenes.addEventListener('change', function() {
+      configuracionImagenes.replaceChildren();
+      Array.from(this.files).forEach(function(file, index) {
+        const grupo = document.createElement('div');
+        grupo.className = 'border rounded p-3 mb-2';
+        const titulo = document.createElement('p');
+        titulo.className = 'fw-semibold mb-2';
+        titulo.textContent = (index + 1) + '. ' + file.name;
+        const labelLicencia = document.createElement('label');
+        labelLicencia.className = 'form-label';
+        labelLicencia.textContent = 'Licencia de esta imagen';
+        const licencia = document.createElement('select');
+        licencia.className = 'form-select mb-2';
+        licencia.name = 'licencia_' + index;
+        licencia.required = true;
+        licencia.add(new Option('Libre uso', 'libre'));
+        licencia.add(new Option('Copyright', 'copyright'));
+        const labelMarca = document.createElement('label');
+        labelMarca.className = 'form-label';
+        labelMarca.textContent = 'Texto de marca de agua (opcional)';
+        const textoMarca = document.createElement('input');
+        textoMarca.className = 'form-control';
+        textoMarca.type = 'text';
+        textoMarca.name = 'texto_marca_' + index;
+        textoMarca.maxLength = 100;
+        textoMarca.placeholder = 'Se usará tu nombre si lo dejás vacío';
+        labelMarca.hidden = true;
+        textoMarca.hidden = true;
+        licencia.addEventListener('change', function() {
+          const mostrar = this.value === 'copyright';
+          labelMarca.hidden = !mostrar;
+          textoMarca.hidden = !mostrar;
+        });
+        grupo.append(titulo, labelLicencia, licencia, labelMarca, textoMarca);
+        configuracionImagenes.appendChild(grupo);
+      });
     });
