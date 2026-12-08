@@ -1,0 +1,34 @@
+extends ../layout
+
+block content
+  .container.py-4
+    .row.justify-content-center
+      .col-lg-8
+        h1.h3.mb-4 Editar publicación
+        form(method="POST" action=`/publicaciones/${publicacion.id}/editar`)
+          .mb-3
+            label.form-label(for="titulo") Título
+            input#titulo.form-control(type="text" name="titulo" maxlength="255" value=publicacion.titulo required)
+          .mb-3
+            label.form-label(for="descripcion") Descripción
+            textarea#descripcion.form-control(name="descripcion" rows="4")= publicacion.descripcion || ""
+          .mb-3
+            label.form-label(for="etiquetas") Etiquetas (separadas por coma)
+            input#etiquetas.form-control(type="text" name="etiquetas" value=publicacion.etiquetasTexto required)
+          h2.h5.mt-4 Imágenes y licencias
+          .row.g-3.mb-4
+            each imagen, indice in publicacion.imagenes
+              .col-6.col-md-4
+                .card.h-100
+                  img.card-img-top(src=imagen.ruta_archivo alt=`Imagen ${indice + 1}` style="height: 160px; object-fit: contain")
+                  .card-body
+                    p.small.mb-1 Imagen #{indice + 1}
+                    if imagen.licencia === "copyright"
+                      span.badge.bg-warning.text-dark Copyright
+                      if imagen.marca_agua && imagen.texto_marca
+                        p.small.text-muted.mt-2.mb-0 Marca: #{imagen.texto_marca}
+                    else
+                      span.badge.bg-success Libre uso
+          .d-flex.gap-2
+            button.btn.btn-primary(type="submit") Guardar cambios
+            a.btn.btn-outline-secondary(href=`/publicaciones/${publicacion.id}`) Cancelar
