@@ -11,6 +11,10 @@ const imageFilter = (req, file, cb) => {
 const limits = { fileSize: 10 * 1024 * 1024 }; // 10 MB
 
 const uploadPerfil = multer({ storage, limits, fileFilter: imageFilter });
-const uploadPublicacion = multer({ storage, limits, fileFilter: imageFilter });
+const uploadPublicacion = multer({
+  storage,
+  limits: { ...limits, files: 10 },
+  fileFilter: imageFilter,
+});
 
 module.exports = { uploadPerfil, uploadPublicacion };

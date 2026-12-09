@@ -20,11 +20,6 @@ exports.verNotificaciones = async (req, res) => {
       };
     });
 
-    await Notificacion.update(
-      { leida: true },
-      { where: { usuario_id: req.session.user.id, leida: false } }
-    );
-
     res.render("notificaciones/index", {
       title: "Notificaciones",
       notificaciones,
@@ -39,11 +34,12 @@ exports.marcarLeida = async (req, res) => {
   if (!req.session.user) return res.status(401).json({ error: "No autenticado" });
 
   try {
-    await Notificacion.update(
+    const [actualizadas] = await Notificacion.update(
       { leida: true },
       { where: { id: req.params.id, usuario_id: req.session.user.id } }
     );
-    res.json({ ok: true });
+    if (req.accepts("json") && !req.accepts("html")) return res.json({ ok: true, actualizadas });
+    return res.redirect("/notificaciones");
   } catch (err) {
     res.status(500).json({ error: "Error del servidor" });
   }

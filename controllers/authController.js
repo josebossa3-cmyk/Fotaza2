@@ -1,13 +1,8 @@
 const IniciarSesion = require("../db/iniciarSesion");
 const { crearUsuario } = require("../db/crearUsuario");
-const { Publicacion, Sesion } = require("../models");
+const { sequelize, Publicacion, Imagen, Sesion } = require("../models");
+const { parseEtiquetas, guardarEtiquetas } = require("../utils/etiquetas");
 const sharp = require('sharp');
-
-function parseEtiquetas(str) {
-  if (!str || typeof str !== "string") return null;
-  const parts = str.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
-  return parts.length ? parts : null;
-}
 
 function escaparXml(texto) {
   return String(texto).replace(/[&<>"']/g, (caracter) => ({
@@ -159,6 +154,7 @@ exports.getSubirFoto = async (req, res) => {
   try {
     const fotos = await Publicacion.findAll({
       attributes: ['id', 'titulo', 'descripcion', ['ruta_archivo', 'url'], 'create_timestamp'],
+      where: { estado: "activa" },
       order: [['create_timestamp', 'DESC']],
       limit: 24,
       raw: true
@@ -181,61 +177,78 @@ exports.getSubirFoto = async (req, res) => {
 
 exports.postSubirFoto = async (req, res) => {
   try {
-    if (!req.file) {
-      req.flash("error_msg", "Selecciona una imagen");
+    const archivos = Array.isArray(req.files) ? req.files : [];
+    if (!archivos.length) {
+      req.flash("error_msg", "Selecciona al menos una imagen.");
       return res.redirect("/auth/subirFoto");
     }
 
     const titulo = (req.body.titulo || "").trim() || "Sin título";
     const descripcion = (req.body.descripcion || "").trim() || null;
     const etiquetas = parseEtiquetas(req.body.etiquetas);
-    const licencia = req.body.licencia || 'libre';
-    if (licencia !== "libre" && licencia !== "copyright") {
-      req.flash("error_msg", "Selecciona una licencia válida.");
+    if (etiquetas.error) {
+      req.flash("error_msg", etiquetas.error);
       return res.redirect("/auth/subirFoto");
     }
-
-    // Procesar imagen en memoria con sharp
-    let finalBuffer = req.file.buffer;
-
-    // Redimensionar y convertir a JPEG/optimizado para ahorrar espacio
-    finalBuffer = await sharp(finalBuffer)
-      .resize({ width: 1200, withoutEnlargement: true })
-      .toFormat('jpeg', { quality: 80 })
-      .toBuffer();
-
-    if (licencia === 'copyright') {
-      const textoMarca = (typeof req.body.texto_marca === "string" ? req.body.texto_marca.trim() : "").slice(0, 100) || req.session.user.nombre;
-      const metadata = await sharp(finalBuffer).metadata();
-      const overlayHeight = Math.min(96, Math.max(48, Math.round(metadata.width * 0.09)));
-      const fontSize = Math.max(18, Math.min(34, Math.round(overlayHeight * 0.42)));
-      const svgTexto = `
-        <svg width="${metadata.width}" height="${overlayHeight}" xmlns="http://www.w3.org/2000/svg">
-          <rect width="${metadata.width}" height="${overlayHeight}" fill="black" fill-opacity="0.4"/>
-          <text x="50%" y="50%" dominant-baseline="middle" font-family="Arial, sans-serif" font-size="${fontSize}" fill="white" text-anchor="middle">© ${escaparXml(textoMarca)}</text>
-        </svg>`;
-
-      finalBuffer = await sharp(finalBuffer)
-        .composite([{ input: Buffer.from(svgTexto), gravity: 'south' }])
+    const imagenesProcesadas = [];
+    for (const [indice, archivo] of archivos.entries()) {
+      const licencia = req.body[`licencia_${indice}`] || (archivos.length === 1 ? req.body.licencia : "libre");
+      if (licencia !== "libre" && licencia !== "copyright") {
+        req.flash("error_msg", `Selecciona una licencia válida para la imagen ${indice + 1}.`);
+        return res.redirect("/auth/subirFoto");
+      }
+      const textoMarca = ((typeof req.body[`texto_marca_${indice}`] === "string" ? req.body[`texto_marca_${indice}`].trim() : "") || req.session.user.nombre || "").slice(0, 100);
+      let finalBuffer = await sharp(archivo.buffer)
+        .resize({ width: 1200, withoutEnlargement: true })
+        .toFormat("jpeg", { quality: 80 })
         .toBuffer();
+
+      if (licencia === "copyright") {
+        const metadata = await sharp(finalBuffer).metadata();
+        const overlayHeight = Math.min(96, Math.max(48, Math.round(metadata.width * 0.09)));
+        const fontSize = Math.max(18, Math.min(34, Math.round(overlayHeight * 0.42)));
+        const svgTexto = `
+          <svg width="${metadata.width}" height="${overlayHeight}" xmlns="http://www.w3.org/2000/svg">
+            <rect width="${metadata.width}" height="${overlayHeight}" fill="black" fill-opacity="0.4"/>
+            <text x="50%" y="50%" dominant-baseline="middle" font-family="Arial, sans-serif" font-size="${fontSize}" fill="white" text-anchor="middle">© ${escaparXml(textoMarca)}</text>
+          </svg>`;
+        finalBuffer = await sharp(finalBuffer)
+          .composite([{ input: Buffer.from(svgTexto), gravity: "south" }])
+          .toBuffer();
+      }
+
+      imagenesProcesadas.push({
+        nombre_archivo: archivo.originalname,
+        ruta_archivo: `data:image/jpeg;base64,${finalBuffer.toString("base64")}`,
+        tipo_archivo: "image/jpeg",
+        tamano_bytes: finalBuffer.length,
+        licencia,
+        marca_agua: licencia === "copyright",
+        texto_marca: licencia === "copyright" ? textoMarca : null,
+      });
     }
 
-    // Convertir a data URI base64
-    const base64 = finalBuffer.toString('base64');
-    const dataUri = `data:image/jpeg;base64,${base64}`;
+    await sequelize.transaction(async (transaction) => {
+      const primeraImagen = imagenesProcesadas[0];
+      const publicacion = await Publicacion.create({
+        titulo,
+        descripcion,
+        nombre_archivo: primeraImagen.nombre_archivo,
+        ruta_archivo: primeraImagen.ruta_archivo,
+        tipo_archivo: primeraImagen.tipo_archivo,
+        tamaño_bytes: primeraImagen.tamano_bytes,
+        usuario_id: req.session.user.id,
+      }, { transaction });
 
-    await Publicacion.create({
-      titulo,
-      descripcion,
-      nombre_archivo: req.file.originalname,
-      ruta_archivo: dataUri,
-      tipo_archivo: req.file.mimetype,
-      tamaño_bytes: finalBuffer.length,
-      etiquetas,
-      licencia: licencia,
-      marca_agua: licencia === 'copyright',
-      texto_marca: licencia === 'copyright' ? ((typeof req.body.texto_marca === "string" ? req.body.texto_marca.trim() : "").slice(0, 100) || req.session.user.nombre).slice(0, 100) : null,
-      usuario_id: req.session.user.id,
+      await Imagen.bulkCreate(
+        imagenesProcesadas.map((imagen, orden) => ({
+          ...imagen,
+          publicacion_id: publicacion.id,
+          orden,
+        })),
+        { transaction },
+      );
+      await guardarEtiquetas(publicacion.id, etiquetas.nombres, transaction);
     });
 
     req.flash("success_msg", "Publicación publicada");

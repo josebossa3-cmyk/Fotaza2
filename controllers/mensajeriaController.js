@@ -48,7 +48,7 @@ exports.listarConversaciones = async (req, res) => {
     const conversaciones = await Conversacion.findAll({
       where: { [Op.or]: [{ autor_id: userId }, { interesado_id: userId }] },
       include: [
-        { model: Publicacion, as: "publicacion", attributes: ["id", "titulo", "ruta_archivo", "licencia"] },
+        { model: Publicacion, as: "publicacion", attributes: ["id", "titulo", "ruta_archivo"] },
         { model: Usuario, as: "autor", attributes: ["id", "nombre", "foto_perfil"] },
         { model: Usuario, as: "interesado", attributes: ["id", "nombre", "foto_perfil"] },
       ],
@@ -72,7 +72,7 @@ exports.verConversacion = async (req, res) => {
         [Op.or]: [{ autor_id: userId }, { interesado_id: userId }],
       },
       include: [
-        { model: Publicacion, as: "publicacion", attributes: ["id", "titulo", "ruta_archivo", "licencia"] },
+        { model: Publicacion, as: "publicacion", attributes: ["id", "titulo", "ruta_archivo"] },
         { model: Usuario, as: "autor", attributes: ["id", "nombre", "foto_perfil"] },
         { model: Usuario, as: "interesado", attributes: ["id", "nombre", "foto_perfil"] },
         {

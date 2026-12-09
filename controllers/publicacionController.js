@@ -1,4 +1,5 @@
-const { sequelize, Publicacion, Notificacion, Comentario, Valoracion, Like, Conversacion, Coleccion, Guardado } = require("../models");
+const { sequelize, Publicacion, Imagen, Etiqueta, DenunciaPublicacion, Notificacion, Comentario, Valoracion, Like, Conversacion, Coleccion, Guardado } = require("../models");
+const { parseEtiquetas, guardarEtiquetas } = require("../utils/etiquetas");
 
 const EXPLORAR_DEMOS = [
   {
@@ -97,13 +98,14 @@ exports.home = async (req, res) => {
     const userId = isLogged ? req.session.user.id : -1;
 
    
-    let whereLicencia = "";
-    if (!isLogged) {
-      whereLicencia = "AND p.licencia = 'libre'";
-    }
+    const imageVisibility = isLogged ? "" : "AND i.licencia = 'libre'";
+    const whereLicencia = isLogged ? "" : "AND EXISTS (SELECT 1 FROM imagenes iv WHERE iv.publicacion_id = p.id AND iv.licencia = 'libre')";
 
     const [destacadasRows] = await sequelize.query(
-      `SELECT p.id, p.titulo, p.descripcion, p.ruta_archivo AS url, p.etiquetas, p.licencia,
+      `SELECT p.id, p.titulo, p.descripcion,
+              COALESCE((SELECT i.ruta_archivo FROM imagenes i WHERE i.publicacion_id = p.id ${imageVisibility} ORDER BY i.orden, i.id LIMIT 1), p.ruta_archivo) AS url,
+              ARRAY(SELECT e.nombre FROM publicacion_etiqueta pe JOIN etiquetas e ON e.id = pe.etiqueta_id WHERE pe.publicacion_id = p.id ORDER BY e.nombre) AS etiquetas,
+              (SELECT i.licencia FROM imagenes i WHERE i.publicacion_id = p.id ${imageVisibility} ORDER BY i.orden, i.id LIMIT 1) AS licencia,
               COALESCE(u.nombre, 'Usuario') AS autor,
               u.id AS autor_id,
               COALESCE(l.likes_count, 0)::int AS likes_count,
@@ -140,7 +142,10 @@ exports.home = async (req, res) => {
     }
 
     const [balanceRows] = await sequelize.query(
-      `SELECT p.id, p.titulo, p.descripcion, p.ruta_archivo AS url, p.etiquetas, p.licencia,
+      `SELECT p.id, p.titulo, p.descripcion,
+              COALESCE((SELECT i.ruta_archivo FROM imagenes i WHERE i.publicacion_id = p.id ${imageVisibility} ORDER BY i.orden, i.id LIMIT 1), p.ruta_archivo) AS url,
+              ARRAY(SELECT e.nombre FROM publicacion_etiqueta pe JOIN etiquetas e ON e.id = pe.etiqueta_id WHERE pe.publicacion_id = p.id ORDER BY e.nombre) AS etiquetas,
+              (SELECT i.licencia FROM imagenes i WHERE i.publicacion_id = p.id ${imageVisibility} ORDER BY i.orden, i.id LIMIT 1) AS licencia,
               COALESCE(u.nombre, 'Usuario') AS autor,
               u.id AS autor_id,
               COALESCE(l.likes_count, 0)::int AS likes_count,
@@ -202,100 +207,120 @@ exports.explorar = async (req, res) => {
   try {
     const isLogged = !!req.session.user;
     const userId = isLogged ? req.session.user.id : -1;
-    let { q, licencia, orden } = req.query;
-
-   
-    // "Usuarios anónimos solo pueden ver contenido público"
-    if (!isLogged) {
-      licencia = "libre"; // Forzar filtro de solo contenido libre para anónimos
+    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 150) : "";
+    const licenciaSolicitada = typeof req.query.licencia === "string" ? req.query.licencia : "";
+    const licencia = !isLogged ? "libre" : (["libre", "copyright"].includes(licenciaSolicitada) ? licenciaSolicitada : "");
+    const etiqueta = typeof req.query.etiqueta === "string" ? req.query.etiqueta.trim().toLocaleLowerCase("es").slice(0, 80) : "";
+    const autor = typeof req.query.autor === "string" ? req.query.autor.trim().slice(0, 100) : "";
+    const desde = typeof req.query.desde === "string" ? req.query.desde : "";
+    const hasta = typeof req.query.hasta === "string" ? req.query.hasta : "";
+    const ratingText = typeof req.query.valoracion_minima === "string" ? req.query.valoracion_minima.trim() : "";
+    const valoracionMinima = ratingText ? Number(ratingText) : null;
+    const ordenesValidos = ["reciente", "antiguo", "valoracion", "comentarios"];
+    const orden = ordenesValidos.includes(req.query.orden) ? req.query.orden : "reciente";
+    const dateIsValid = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+    if ((desde && !dateIsValid(desde)) || (hasta && !dateIsValid(hasta))) {
+      return res.status(400).send("Usá fechas válidas con formato AAAA-MM-DD.");
+    }
+    if (desde && hasta && desde > hasta) return res.status(400).send("La fecha inicial no puede ser posterior a la fecha final.");
+    if (valoracionMinima !== null && (!Number.isFinite(valoracionMinima) || valoracionMinima < 1 || valoracionMinima > 5)) {
+      return res.status(400).send("La valoración mínima debe estar entre 1 y 5.");
     }
 
-    // Construir condiciones dinámicas
-    const condiciones = ["p.estado = 'activa'"];
-    const valores = [userId];
-    let paramIndex = 2;
-
-    if (q && q.trim()) {
-      condiciones.push(
-        `(p.titulo ILIKE $${paramIndex} OR p.descripcion ILIKE $${paramIndex} OR EXISTS (
-          SELECT 1 FROM unnest(p.etiquetas) tag WHERE tag ILIKE $${paramIndex}
-        ))`
-      );
-      valores.push(`%${q.trim()}%`);
-      paramIndex++;
+    const conditions = ["p.estado = 'activa'"];
+    const bind = [];
+    const addBind = (value) => {
+      bind.push(value);
+      return `$${bind.length}`;
+    };
+    let licenciaBind = null;
+    if (licencia) {
+      licenciaBind = addBind(licencia);
+      conditions.push(`EXISTS (SELECT 1 FROM imagenes fi WHERE fi.publicacion_id = p.id AND fi.licencia = ${licenciaBind})`);
     }
-
-    if (licencia && (licencia === "libre" || licencia === "copyright")) {
-      condiciones.push(`p.licencia = $${paramIndex}`);
-      valores.push(licencia);
-      paramIndex++;
+    if (q) {
+      const qBind = addBind(`%${q}%`);
+      conditions.push(`(p.titulo ILIKE ${qBind} OR p.descripcion ILIKE ${qBind} OR EXISTS (
+        SELECT 1 FROM publicacion_etiqueta pe JOIN etiquetas e ON e.id = pe.etiqueta_id
+        WHERE pe.publicacion_id = p.id AND e.nombre ILIKE ${qBind}
+      ))`);
     }
-
-    // Ordenamiento
-    let orderBy = "p.create_timestamp DESC";
-    if (orden === "valoracion") {
-      orderBy = "valoracion_promedio DESC NULLS LAST, p.create_timestamp DESC";
-    } else if (orden === "comentarios") {
-      orderBy = "comentarios_count DESC, p.create_timestamp DESC";
+    if (etiqueta) {
+      const tagBind = addBind(etiqueta);
+      conditions.push(`EXISTS (
+        SELECT 1 FROM publicacion_etiqueta pe JOIN etiquetas e ON e.id = pe.etiqueta_id
+        WHERE pe.publicacion_id = p.id AND e.nombre = ${tagBind}
+      )`);
     }
+    if (autor) conditions.push(`u.nombre ILIKE ${addBind(`%${autor}%`)}`);
+    if (desde) conditions.push(`p.create_timestamp >= ${addBind(desde)}::date`);
+    if (hasta) conditions.push(`p.create_timestamp < (${addBind(hasta)}::date + INTERVAL '1 day')`);
+    if (valoracionMinima !== null) conditions.push(`COALESCE(v.valoracion_promedio, 0) >= ${addBind(valoracionMinima)}`);
 
-    const whereClause = condiciones.join(" AND ");
-
+    const whereClause = conditions.join(" AND ");
+    const baseFrom = `FROM publicaciones p
+      LEFT JOIN usuarios u ON u.id = p.usuario_id
+      LEFT JOIN (SELECT publicacion_id, AVG(puntaje)::numeric(3,1) AS valoracion_promedio, COUNT(*)::int AS valoracion_cantidad
+                 FROM valoraciones GROUP BY publicacion_id) v ON v.publicacion_id = p.id`;
+    const [countRows] = await sequelize.query(
+      `SELECT COUNT(*)::int AS total ${baseFrom} WHERE ${whereClause}`,
+      { bind },
+    );
+    const totalResultados = Number(countRows[0]?.total || 0);
+    const porPagina = 12;
+    const totalPaginas = Math.max(1, Math.ceil(totalResultados / porPagina));
+    const requestedPage = Number.parseInt(req.query.pagina, 10);
+    const pagina = Number.isInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, totalPaginas) : 1;
+    const userBind = addBind(userId);
+    const offsetBind = addBind((pagina - 1) * porPagina);
+    const limitBind = addBind(porPagina);
+    const imageLicenseFilter = licenciaBind ? `AND i.licencia = ${licenciaBind}` : "";
+    const orderBy = {
+      reciente: "p.create_timestamp DESC",
+      antiguo: "p.create_timestamp ASC",
+      valoracion: "valoracion_promedio DESC NULLS LAST, p.create_timestamp DESC",
+      comentarios: "comentarios_count DESC, p.create_timestamp DESC",
+    }[orden];
     const [rows] = await sequelize.query(
-      `SELECT p.id, p.titulo, p.descripcion, p.ruta_archivo AS url, p.etiquetas, p.licencia,
-              COALESCE(u.nombre, 'Usuario') AS autor,
-              u.id AS autor_id,
+      `SELECT p.id, p.titulo, p.descripcion,
+              COALESCE((SELECT i.ruta_archivo FROM imagenes i WHERE i.publicacion_id = p.id ${imageLicenseFilter} ORDER BY i.orden, i.id LIMIT 1), p.ruta_archivo) AS url,
+              ARRAY(SELECT e.nombre FROM publicacion_etiqueta pe JOIN etiquetas e ON e.id = pe.etiqueta_id WHERE pe.publicacion_id = p.id ORDER BY e.nombre) AS etiquetas,
+              (SELECT i.licencia FROM imagenes i WHERE i.publicacion_id = p.id ${imageLicenseFilter} ORDER BY i.orden, i.id LIMIT 1) AS licencia,
+              COALESCE(u.nombre, 'Usuario') AS autor, u.id AS autor_id,
               COALESCE(l.likes_count, 0)::int AS likes_count,
               COALESCE(c.comentarios_count, 0)::int AS comentarios_count,
               COALESCE(v.valoracion_promedio, 0)::numeric(3,1) AS valoracion_promedio,
               COALESCE(v.valoracion_cantidad, 0)::int AS valoracion_cantidad,
-               EXISTS(SELECT 1 FROM likes ul WHERE ul.publicacion_id = p.id AND ul.usuario_id = $1) AS user_liked
-        FROM publicaciones p
-        LEFT JOIN usuarios u ON u.id = p.usuario_id
-        LEFT JOIN (
-          SELECT publicacion_id, COUNT(*)::int AS likes_count
-          FROM likes GROUP BY publicacion_id
-        ) l ON l.publicacion_id = p.id
-       LEFT JOIN (
-         SELECT publicacion_id, COUNT(*)::int AS comentarios_count
-         FROM comentarios WHERE activo = true GROUP BY publicacion_id
-       ) c ON c.publicacion_id = p.id
-       LEFT JOIN (
-         SELECT publicacion_id, AVG(puntaje)::numeric(3,1) AS valoracion_promedio, COUNT(*)::int AS valoracion_cantidad
-         FROM valoraciones GROUP BY publicacion_id
-       ) v ON v.publicacion_id = p.id
+              EXISTS(SELECT 1 FROM likes ul WHERE ul.publicacion_id = p.id AND ul.usuario_id = ${userBind}) AS user_liked
+       ${baseFrom}
+       LEFT JOIN (SELECT publicacion_id, COUNT(*)::int AS likes_count FROM likes GROUP BY publicacion_id) l ON l.publicacion_id = p.id
+       LEFT JOIN (SELECT publicacion_id, COUNT(*)::int AS comentarios_count FROM comentarios WHERE activo = true GROUP BY publicacion_id) c ON c.publicacion_id = p.id
        WHERE ${whereClause}
        ORDER BY ${orderBy}
-       LIMIT 60`,
-      { bind: valores }
+       LIMIT ${limitBind} OFFSET ${offsetBind}`,
+      { bind },
     );
-
     const publicaciones = rows.map((row) => {
-      const tags = row.etiquetas;
-      let first = "";
-      if (Array.isArray(tags) && tags.length) {
-        first = String(tags[0] || "");
-      } else if (tags != null) {
-        first = String(tags);
-      }
-      const etiquetaKey = first.trim().toLowerCase() || "sin-etiqueta";
-      let tagsCsv = "";
-      if (Array.isArray(tags) && tags.length) {
-        tagsCsv = tags.map((t) => String(t || "").trim()).filter(Boolean).join(",");
-      }
-      return { ...row, etiquetaKey, tagsCsv };
+      const tags = Array.isArray(row.etiquetas) ? row.etiquetas : [];
+      return {
+        ...row,
+        etiquetaKey: tags[0] || "sin-etiqueta",
+        tagsCsv: tags.join(","),
+      };
     });
-
-    const usarDemos = publicaciones.length === 0 && !q && !licencia && !orden;
-
+    const filters = { q, licencia, etiqueta, autor, desde, hasta, valoracion_minima: ratingText, orden };
+    const queryString = new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString();
+    const tieneFiltros = Boolean(q || (isLogged && licencia) || etiqueta || autor || desde || hasta || ratingText || orden !== "reciente");
+    const usarDemos = totalResultados === 0 && pagina === 1 && !tieneFiltros;
     res.render("auth/explorar", {
       title: "Explorar",
       publicaciones: usarDemos ? EXPLORAR_DEMOS : publicaciones,
       demosPlaceholder: usarDemos,
-      totalResultados: publicaciones.length,
-      q: q || "",
-      licencia: licencia || "",
-      orden: orden || "reciente",
+      totalResultados,
+      ...filters,
+      pagina,
+      totalPaginas,
+      queryString,
     });
   } catch (err) {
     console.error("Error al cargar publicaciones:", err);
@@ -303,6 +328,10 @@ exports.explorar = async (req, res) => {
       title: "Explorar",
       publicaciones: [],
       loadError: true,
+      totalResultados: 0,
+      pagina: 1,
+      totalPaginas: 1,
+      queryString: "",
       q: "",
       licencia: "",
       orden: "reciente",
@@ -316,6 +345,7 @@ exports.ver = async (req, res) => {
 
     const [rows] = await sequelize.query(
       `SELECT p.*,
+              ARRAY(SELECT e.nombre FROM publicacion_etiqueta pe JOIN etiquetas e ON e.id = pe.etiqueta_id WHERE pe.publicacion_id = p.id ORDER BY e.nombre) AS etiquetas,
               u.nombre AS autor_nombre,
               u.foto_perfil AS autor_foto,
               u.id AS autor_id,
@@ -336,12 +366,18 @@ exports.ver = async (req, res) => {
     }
 
     const publicacion = rows[0];
-
-    
-    if (!req.session.user && publicacion.licencia === "copyright") {
-      req.flash("error_msg", "Esta fotografía cuenta con protección de Copyright. Debes iniciar sesión para poder verla.");
+    const filtrosImagenes = { publicacion_id: publicacion.id };
+    if (!req.session.user) filtrosImagenes.licencia = "libre";
+    const imagenesPublicacion = await Imagen.findAll({
+      where: filtrosImagenes,
+      order: [["orden", "ASC"], ["id", "ASC"]],
+      raw: true,
+    });
+    if (!req.session.user && !imagenesPublicacion.length) {
+      req.flash("error_msg", "Esta publicación contiene imágenes protegidas. Inicia sesión para verla.");
       return res.redirect("/auth/login");
     }
+
 
     const [comentariosRows] = await sequelize.query(
       `SELECT c.*, u.nombre AS autor_nombre, u.foto_perfil AS autor_foto,
@@ -357,7 +393,7 @@ exports.ver = async (req, res) => {
 
     let yaValoro = false;
     let miValoracion = null;
-    let yaDenuncioPub = false;
+    let imagenesDenunciables = [];
 
     if (req.session.user) {
       const [votoRows] = await sequelize.query(
@@ -370,12 +406,13 @@ exports.ver = async (req, res) => {
         miValoracion = votoRows[0].puntaje;
       }
 
-      const [denunciaUserRows] = await sequelize.query(
-        `SELECT 1 FROM denuncias_publicacion 
-        WHERE publicacion_id = $1 AND usuario_id = $2`,
-        { bind: [id, req.session.user.id] }
-      );
-      yaDenuncioPub = denunciaUserRows.length > 0;
+      const denunciasPropias = await DenunciaPublicacion.findAll({
+        where: { publicacion_id: id, usuario_id: req.session.user.id },
+        attributes: ["imagen_id"],
+        raw: true,
+      });
+      const denunciadasIds = new Set(denunciasPropias.map((denuncia) => Number(denuncia.imagen_id)));
+      imagenesDenunciables = imagenesPublicacion.filter((imagen) => !denunciadasIds.has(Number(imagen.id)));
     }
 
     // Comprobar si la publicación tiene denuncias activas (para bloquear modificación del autor)
@@ -428,11 +465,12 @@ exports.ver = async (req, res) => {
     res.render("publicaciones/ver", {
       title: publicacion.titulo,
       publicacion,
+      imagenesPublicacion,
       comentarios: comentariosRows,
       yaValoro,
       miValoracion,
       tieneDenuncias,
-      yaDenuncioPub,
+      imagenesDenunciables,
       comentariosDenunciadosDetalle,
       conversacionInteresId,
       coleccionesUsuario,
@@ -496,7 +534,7 @@ exports.getComentariosApi = async (req, res) => {
       return res.status(404).json({ error: "Publicación no encontrada" });
     }
 
-    if (!req.session.user && pub.licencia === 'copyright') {
+    if (!req.session.user && !(await Imagen.count({ where: { publicacion_id: pub.id, licencia: "libre" } }))) {
       return res.status(403).json({ error: "Contenido protegido por Copyright. Inicia sesión para acceder." });
     }
 
@@ -701,5 +739,104 @@ exports.valorar = async (req, res) => {
   } catch (err) {
     console.error("Error al valorar:", err);
     res.status(500).json({ error: "Error del servidor" });
+  }
+};
+
+async function bloquearSiDenunciada(publicacion, transaction) {
+  if (publicacion.bloqueada_edicion) return true;
+  return (await DenunciaPublicacion.count({
+    where: { publicacion_id: publicacion.id },
+    transaction,
+  })) > 0;
+}
+
+exports.editarFormulario = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(404).render("404");
+  try {
+    const publicacion = await Publicacion.findOne({
+      where: { id, usuario_id: req.session.user.id, estado: "activa" },
+      include: [
+        { model: Imagen, as: "imagenes" },
+        { model: Etiqueta, as: "etiquetas", attributes: ["id", "nombre"], through: { attributes: [] } },
+      ],
+      order: [[{ model: Imagen, as: "imagenes" }, "orden", "ASC"]],
+    });
+    if (!publicacion) return res.status(404).render("404");
+    if (await bloquearSiDenunciada(publicacion)) {
+      req.flash("error_msg", "Esta publicación no se puede editar porque tiene una denuncia.");
+      return res.redirect(`/publicaciones/${publicacion.id}`);
+    }
+    const fila = publicacion.get({ plain: true });
+    fila.etiquetasTexto = (fila.etiquetas || []).map((etiqueta) => etiqueta.nombre).join(", ");
+    return res.render("publicaciones/editar", { title: "Editar publicación", publicacion: fila });
+  } catch (error) {
+    console.error("Error al abrir edición de publicación:", error);
+    req.flash("error_msg", "No se pudo abrir la edición.");
+    return res.redirect("/publicaciones");
+  }
+};
+
+exports.editar = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(404).render("404");
+  const titulo = typeof req.body.titulo === "string" ? req.body.titulo.trim() : "";
+  const descripcion = typeof req.body.descripcion === "string" ? req.body.descripcion.trim() : "";
+  const etiquetas = parseEtiquetas(req.body.etiquetas);
+  if (!titulo || titulo.length > 255) {
+    req.flash("error_msg", "El título es obligatorio y debe tener hasta 255 caracteres.");
+    return res.redirect(`/publicaciones/${id}/editar`);
+  }
+  if (etiquetas.error) {
+    req.flash("error_msg", etiquetas.error);
+    return res.redirect(`/publicaciones/${id}/editar`);
+  }
+  try {
+    const resultado = await sequelize.transaction(async (transaction) => {
+      const publicacion = await Publicacion.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+      if (!publicacion) return { error: "No se encontró la publicación.", notFound: true };
+      if (Number(publicacion.usuario_id) !== Number(req.session.user.id)) return { error: "Solo el autor puede editar esta publicación." };
+      if (publicacion.estado !== "activa") return { error: "La publicación no está activa." };
+      if (await bloquearSiDenunciada(publicacion, transaction)) return { error: "Esta publicación no se puede editar porque tiene una denuncia." };
+      await publicacion.update({ titulo, descripcion: descripcion || null }, { transaction });
+      await guardarEtiquetas(publicacion.id, etiquetas.nombres, transaction);
+      return { publicacion };
+    });
+    if (resultado.error) {
+      req.flash("error_msg", resultado.error);
+      return res.redirect(resultado.notFound ? "/publicaciones" : `/publicaciones/${id}`);
+    }
+    req.flash("success_msg", "Publicación actualizada.");
+    return res.redirect(`/publicaciones/${id}`);
+  } catch (error) {
+    console.error("Error al editar publicación:", error);
+    req.flash("error_msg", "No se pudo guardar la publicación.");
+    return res.redirect(`/publicaciones/${id}/editar`);
+  }
+};
+
+exports.eliminar = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(404).render("404");
+  try {
+    const resultado = await sequelize.transaction(async (transaction) => {
+      const publicacion = await Publicacion.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+      if (!publicacion) return { error: "No se encontró la publicación.", notFound: true };
+      if (Number(publicacion.usuario_id) !== Number(req.session.user.id)) return { error: "Solo el autor puede eliminar esta publicación." };
+      if (await bloquearSiDenunciada(publicacion, transaction)) return { error: "Esta publicación no se puede eliminar porque tiene una denuncia." };
+      if (publicacion.estado !== "activa") return { error: "La publicación ya no está activa." };
+      await publicacion.update({ estado: "eliminada" }, { transaction });
+      return { publicacion };
+    });
+    if (resultado.error) {
+      req.flash("error_msg", resultado.error);
+      return res.redirect(resultado.notFound ? "/publicaciones" : `/publicaciones/${id}`);
+    }
+    req.flash("success_msg", "Publicación eliminada.");
+    return res.redirect("/publicaciones");
+  } catch (error) {
+    console.error("Error al eliminar publicación:", error);
+    req.flash("error_msg", "No se pudo eliminar la publicación.");
+    return res.redirect(`/publicaciones/${id}`);
   }
 };
